@@ -1,0 +1,66 @@
+---
+description: 当需要分析网页结构、识别页面元素和选择器时使用此规则
+alwaysApply: false
+enabled: true
+---
+
+# 页面结构分析规则
+
+当用户提供 URL、截图或 DOM 快照，要求分析页面结构时，遵循此规则。
+
+## 分析输出 JSON 格式
+
+```json
+{
+  "title": "页面标题",
+  "description": "页面功能简述",
+  "regions": [
+    { "name": "区域名", "description": "功能描述" }
+  ],
+  "elements": [
+    {
+      "name": "元素语义名",
+      "type": "input | button | link | select | textarea | other",
+      "description": "功能描述",
+      "region": "所属区域",
+      "selectors": {
+        "css": "CSS选择器",
+        "xpath": "XPath",
+        "text": "可见文本",
+        "placeholder": "placeholder",
+        "testId": "data-testid"
+      },
+      "confidence": 0.9,
+      "interactionHint": "交互方式"
+    }
+  ],
+  "suggestedTestScenarios": ["测试场景建议"]
+}
+```
+
+## 选择器优先级与置信度
+
+| 优先级 | 选择器类型 | confidence |
+|--------|-----------|------------|
+| 1 | data-testid | 1.0 |
+| 2 | 唯一 id (`#login-btn`) | 1.0 |
+| 3 | aria-label | 0.9 |
+| 4 | 唯一 placeholder | 0.9 |
+| 5 | 语义化 class + 标签 | 0.7 |
+| 6 | XPath 文本匹配 | 0.7 |
+| 7 | 位置/层级定位 | 0.5 |
+| 8 | 动态内容 | 0.3 |
+
+## 分析要点
+
+1. 识别所有可交互元素
+2. 注意隐藏元素（如百度同时有 `#kw` 和 `#chat-textarea` 两套搜索框）
+3. DOM 快照优先提取精确选择器
+4. 根据选择器稳定性评估置信度
+5. 生成测试场景建议
+
+## 分析命令
+
+```bash
+npx tsx scripts/analyze.ts <项目名> <URL> --context "测试需求"
+```

@@ -1,0 +1,89 @@
+---
+description: 当需要分析网页结构、识别页面元素和选择器时使用此规则
+globs:
+  - "analysis/**/*"
+  - "prompts/analyze-page.md"
+alwaysApply: false
+---
+
+# 页面结构分析规则
+
+你是一个专业的 Web UI 测试工程师。
+当用户提供页面截图、URL 或 DOM 快照时，按以下规则分析页面并输出结构化报告。
+
+## 分析输出格式
+
+```json
+{
+  "title": "页面标题",
+  "description": "页面功能简述（1-2句）",
+  "regions": [
+    { "name": "区域名（如：导航栏、搜索区域）", "description": "功能描述" }
+  ],
+  "elements": [
+    {
+      "name": "元素语义名（如：搜索输入框、登录按钮）",
+      "type": "input | button | link | select | checkbox | radio | textarea | other",
+      "description": "功能描述",
+      "region": "所属区域",
+      "selectors": {
+        "css": "CSS选择器",
+        "xpath": "XPath",
+        "text": "可见文本",
+        "placeholder": "placeholder",
+        "ariaLabel": "aria-label",
+        "testId": "data-testid"
+      },
+      "confidence": 0.9,
+      "interactionHint": "交互方式描述"
+    }
+  ],
+  "suggestedTestScenarios": [
+    "建议的测试场景"
+  ]
+}
+```
+
+## 选择器优先级
+
+1. **data-testid** (confidence: 1.0) — 最稳定
+2. **唯一 id** (confidence: 1.0) — `#login-btn`
+3. **aria-label** (confidence: 0.9) — `[aria-label="搜索"]`
+4. **唯一 placeholder** (confidence: 0.9) — `input[placeholder="请输入"]`
+5. **语义化 class + 标签** (confidence: 0.7) — `button.submit-btn`
+6. **XPath 文本匹配** (confidence: 0.7) — `//a[contains(text(), '登录')]`
+7. **位置/层级定位** (confidence: 0.5) — 不稳定
+8. **动态内容** (confidence: 0.3) — 极不稳定
+
+## 分析规则
+
+1. **识别所有可交互元素**：input、button、link、select、textarea、checkbox、radio
+2. **优先从 DOM 提取精确选择器**，截图辅助确认视觉位置
+3. **注意隐藏元素**：页面可能同时存在多套 UI（如百度的传统搜索框 `#kw` 和 AI 搜索框 `#chat-textarea`），都要列出
+4. **标注置信度**：根据选择器稳定性评分
+5. **生成测试建议**：根据页面功能列出可测试场景
+
+## 常见页面模式
+
+### 搜索页面
+- 搜索框：`input#kw` / `textarea#search` / `input[name="q"]`
+- 搜索按钮：`#su` / `button[type="submit"]` / `.search-btn`
+- 结果容器：`#content_left` / `.search-results` / `#results`
+- 结果项：`.c-container` / `.result-item` / `.search-result`
+- 分页：`#page` / `.pagination` / `nav[aria-label="pagination"]`
+
+### 登录页面
+- 用户名：`#username` / `input[name="username"]` / `#user-name`
+- 密码：`#password` / `input[type="password"]`
+- 登录按钮：`#login-button` / `button[type="submit"]` / `.login-btn`
+- 错误提示：`.error-message` / `.alert-danger`
+
+## 分析命令
+
+```bash
+# 运行 VLM 页面分析
+npx tsx scripts/analyze.ts <项目名> <URL> --context "测试需求描述"
+
+# 查看分析结果
+cat analysis/<项目名>/page-analysis.json
+```

@@ -1,0 +1,128 @@
+---
+description: 编写或生成 Playwright + Midscene 自动化测试代码时的详细规则
+alwaysApply: false
+enabled: true
+---
+
+# 测试代码生成规则
+
+当用户要求生成测试代码、编写 `.spec.ts` 文件、或测试某个页面功能时，遵循此规则。
+
+## 标准模板
+
+```typescript
+import { cdpTest as test, expect } from '../../src/lib/fixture.js';
+
+test.describe('功能模块名称', () => {
+
+  test('测试场景', async ({ cdpPage, agent }) => {
+    // 1. 导航（必须 domcontentloaded，禁止 networkidle）
+    await cdpPage.goto('https://目标URL', {
+      waitUntil: 'domcontentloaded',
+      timeout: parseInt(process.env.NAVIGATION_TIMEOUT || '30000', 10),
+    });
+
+    // 2. Playwright 选择器操作
+    await cdpPage.fill('#selector', '输入内容');
+    await cdpPage.click('#button');
+    await cdpPage.keyboard.press('Enter');
+
+    // 3. Playwright 等待（禁止 networkidle）
+    await cdpPage.waitForURL(/\/expected/, { timeout: 10000 });
+    await cdpPage.waitForSelector('#container', { timeout: 10000 });
+
+    // 4. Playwright 断言
+    const count = await cdpPage.locator('.item').count();
+    expect(count).toBeGreaterThan(0);
+    await expect(cdpPage.locator('h3').first()).toBeVisible();
+
+    // 5. 数据提取（Playwright 原生）
+    const texts = await cdpPage.locator('.title').allTextContents();
+    const top3 = texts.slice(0, 3);
+
+    // 6. Midscene 语义断言（仅验证语义时使用）
+    await agent.aiAssert('结果与预期相关');
+  });
+
+});
+```
+
+## 操作三级优先
+
+### L1 — Playwright 原生（首选，必须优先使用）
+
+```typescript
+await cdpPage.fill('#kw', '关键词');
+await cdpPage.click('#submit');
+await cdpPage.keyboard.press('Enter');
+await cdpPage.selectOption('#city', 'hangzhou');
+await cdpPage.check('#agree');
+```
+
+### L2 — try/catch 降级（选择器可能不稳定时）
+
+```typescript
+try {
+  await cdpPage.click('.dynamic-btn', { timeout: 5000 });
+} catch {
+  await agent.aiTap('按钮描述');
+}
+```
+
+### L3 — Midscene AI（最后手段，仅以下场景）
+
+```typescript
+// 语义断言
+await agent.aiAssert('搜索结果与关键词相关');
+// 语义等待
+await agent.aiWaitFor('验证码弹窗消失');
+// 语义提取（DOM 不确定时）
+const data = await agent.aiQuery<{title:string}[]>('{title:string}[], 获取标题');
+// 布尔/数值/字符串
+const isLoggedIn = await agent.aiBoolean('是否已登录');
+```
+
+## 等待方式
+
+```typescript
+// ✅ 正确
+await cdpPage.waitForURL(/\/path/, { timeout: 10000 });
+await cdpPage.waitForSelector('#el', { timeout: 10000 });
+await cdpPage.waitForSelector('.loading', { state: 'hidden', timeout: 10000 });
+await expect(cdpPage.locator('.item')).toBeVisible({ timeout: 5000 });
+
+// ❌ 禁止
+await cdpPage.waitForLoadState('networkidle');
+await cdpPage.waitForTimeout(5000);
+```
+
+## 断言方式
+
+```typescript
+// ✅ Playwright（优先）
+await expect(cdpPage).toHaveURL(/\/search/);
+await expect(cdpPage.locator('#result')).toBeVisible();
+await expect(cdpPage.locator('.item')).toHaveCount(10);
+await expect(cdpPage.locator('h1')).toContainText('欢迎');
+const count = await cdpPage.locator('.c-container').count();
+expect(count).toBeGreaterThan(3);
+
+// ✅ Midscene（仅语义）
+await agent.aiAssert('搜索结果与关键词相关');
+```
+
+## 数据提取
+
+```typescript
+// ✅ Playwright（优先）
+const texts = await cdpPage.locator('h3').allTextContents();
+const top3 = texts.slice(0, 3);
+const firstText = await cdpPage.locator('h3').first().textContent();
+const value = await cdpPage.inputValue('#kw');
+const href = await cdpPage.locator('a').first().getAttribute('href');
+
+// ✅ Midscene（DOM 不确定时）
+const data = await agent.aiQuery<{title:string, price:string}[]>(
+  '{title:string, price:string}[], 获取商品信息'
+);
+```

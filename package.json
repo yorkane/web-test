@@ -1,0 +1,28 @@
+{
+  "name": "mid-playwright",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Midscene + Playwright 自动化测试脚本编写框架（CDP 远程连接）",
+  "type": "module",
+  "scripts": {
+    "test": "npx playwright test",
+    "test:project": "npx playwright test --grep",
+    "run:script": "npx tsx",
+    "new:project": "npx tsx scripts/new-project.ts",
+    "analyze": "npx tsx scripts/analyze.ts",
+    "generate": "npx tsx scripts/generate.ts",
+    "smart-test": "npx tsx scripts/smart-test.ts",
+    "report": "npx playwright show-report"
+  },
+  "devDependencies": {
+    "@midscene/web": "latest",
+    "@playwright/test": "^1.54.1",
+    "dotenv": "^16.4.5",
+    "playwright": "^1.54.1",
+    "tsx": "^4.20.1",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "openai": "^6.34.0"
+  }
+}

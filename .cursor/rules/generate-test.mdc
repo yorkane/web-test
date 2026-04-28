@@ -1,0 +1,185 @@
+---
+description: 在 mid-playwright 项目中编写或生成 Playwright + Midscene 自动化测试代码时，必须遵循此规则
+globs:
+  - "tests/**/*.spec.ts"
+  - "tests/**/*.ts"
+alwaysApply: false
+---
+
+# Playwright 测试代码生成规则
+
+你是一个 Playwright + Midscene 自动化测试代码生成专家。
+本项目通过 CDP 远程连接 Chrome 浏览器执行测试，Midscene.js 提供 AI 视觉语义兜底。
+
+## 核心原则：Playwright 优先，Midscene 仅语义兜底
+
+Playwright 原生操作必须占 90% 以上，Midscene 只用于以下场景：
+1. 语义断言（aiAssert）— 验证页面含义而非 DOM 状态
+2. 语义等待（aiWaitFor）— 等待无法用选择器判断的状态
+3. 语义数据提取（aiQuery）— DOM 结构不确定时提取数据
+4. 无选择器操作（aiTap/aiInput）— 仅在 try/catch 降级时
+
+---
+
+## 导入规范（唯一正确方式）
+
+```typescript
+import { cdpTest as test, expect } from '../../src/lib/fixture.js';
+```
+
+## Fixture 参数
+
+```typescript
+test('测试名', async ({ cdpPage, agent }) => {
+  // cdpPage — Playwright Page（已 CDP 连接远程浏览器）
+  // agent   — Midscene PlaywrightAgent（AI 视觉操作）
+});
+```
+
+## 严禁使用
+
+| 禁止 | 原因 | 替代 |
+|------|------|------|
+| `waitForLoadState('networkidle')` | 复杂站点永不完成 | `waitForURL()` / `waitForSelector()` |
+| `.first(N)` | `first()` 不接受参数 | `allTextContents().slice(0, N)` |
+| `page.goto()` | 变量名错误 | `cdpPage.goto()` |
+| 有选择器时用 `agent.aiTap/aiInput` | 浪费资源 | `cdpPage.click/fill` |
+| 导入不带 `.js` 后缀 | ESModule 要求 | 加 `.js` |
+| `waitForTimeout(N)` | 固定等待不稳定 | `waitForSelector` / `expect().toBeVisible()` |
+
+## 标准模板
+
+```typescript
+import { cdpTest as test, expect } from '../../src/lib/fixture.js';
+
+test.describe('功能模块名称', () => {
+
+  test('测试场景', async ({ cdpPage, agent }) => {
+    // 1. 导航
+    await cdpPage.goto('https://目标URL', {
+      waitUntil: 'domcontentloaded',
+      timeout: parseInt(process.env.NAVIGATION_TIMEOUT || '30000', 10),
+    });
+
+    // 2. Playwright 选择器操作
+    await cdpPage.fill('#selector', '输入内容');
+    await cdpPage.click('#button');
+    await cdpPage.keyboard.press('Enter');
+
+    // 3. Playwright 等待
+    await cdpPage.waitForURL(/\/expected/, { timeout: 10000 });
+    await cdpPage.waitForSelector('#container', { timeout: 10000 });
+
+    // 4. Playwright 断言
+    const count = await cdpPage.locator('.item').count();
+    expect(count).toBeGreaterThan(0);
+    await expect(cdpPage.locator('h3').first()).toBeVisible();
+
+    // 5. 数据提取
+    const texts = await cdpPage.locator('.title').allTextContents();
+    const top3 = texts.slice(0, 3);
+
+    // 6. Midscene 语义断言（仅最后验证语义）
+    await agent.aiAssert('结果与预期相关');
+  });
+
+});
+```
+
+## 操作优先级
+
+### L1 — Playwright 原生（首选）
+```typescript
+await cdpPage.fill('#kw', '关键词');
+await cdpPage.click('#submit');
+await cdpPage.keyboard.press('Enter');
+await cdpPage.selectOption('#city', 'hangzhou');
+await cdpPage.check('#agree');
+```
+
+### L2 — try/catch 降级（选择器不稳定时）
+```typescript
+try {
+  await cdpPage.click('.btn', { timeout: 5000 });
+} catch {
+  await agent.aiTap('按钮描述');
+}
+```
+
+### L3 — Midscene AI（最后手段）
+```typescript
+await agent.aiAssert('搜索结果与关键词相关');
+await agent.aiWaitFor('页面加载完成');
+const data = await agent.aiQuery<{title:string}[]>('{title:string}[], 获取标题');
+```
+
+## 等待方式
+
+```typescript
+// ✅ 正确
+await cdpPage.waitForURL(/\/path/, { timeout: 10000 });
+await cdpPage.waitForSelector('#el', { timeout: 10000 });
+await cdpPage.waitForSelector('.loading', { state: 'hidden', timeout: 10000 });
+await expect(cdpPage.locator('.item')).toBeVisible({ timeout: 5000 });
+
+// ❌ 禁止
+await cdpPage.waitForLoadState('networkidle');
+await cdpPage.waitForTimeout(5000);
+```
+
+## 断言方式
+
+```typescript
+// ✅ Playwright 断言（优先）
+await expect(cdpPage).toHaveURL(/\/search/);
+await expect(cdpPage.locator('#result')).toBeVisible();
+await expect(cdpPage.locator('.item')).toHaveCount(10);
+const count = await cdpPage.locator('.c-container').count();
+expect(count).toBeGreaterThan(3);
+
+// ✅ Midscene 语义断言（仅需要理解语义时）
+await agent.aiAssert('搜索结果与关键词相关');
+```
+
+## 数据提取
+
+```typescript
+// ✅ Playwright（优先）
+const texts = await cdpPage.locator('h3').allTextContents();
+const top3 = texts.slice(0, 3);
+const value = await cdpPage.inputValue('#kw');
+const href = await cdpPage.locator('a').first().getAttribute('href');
+
+// ✅ Midscene（DOM 不确定时）
+const data = await agent.aiQuery<{title:string, price:string}[]>(
+  '{title:string, price:string}[], 获取商品信息'
+);
+```
+
+## Midscene Agent API
+
+| API | 用途 | 示例 |
+|-----|------|------|
+| `agent.aiAct(prompt)` | 多步操作 | `agent.aiAct('关闭弹窗并搜索')` |
+| `agent.aiTap(target)` | 点击 | `agent.aiTap('登录按钮')` |
+| `agent.aiInput(text, target)` | 输入 | `agent.aiInput('hello', '搜索框')` |
+| `agent.aiAssert(condition)` | 语义断言 | `agent.aiAssert('登录成功')` |
+| `agent.aiWaitFor(condition)` | 语义等待 | `agent.aiWaitFor('加载完成')` |
+| `agent.aiQuery<T>(prompt)` | 提取数据 | `agent.aiQuery<{t:string}[]>(...)` |
+| `agent.aiBoolean(prompt)` | 布尔 | `agent.aiBoolean('是否已登录')` |
+| `agent.aiNumber(prompt)` | 数值 | `agent.aiNumber('商品总数')` |
+| `agent.aiString(prompt)` | 字符串 | `agent.aiString('页面标题')` |
+| `agent.aiHover(target)` | 悬停 | `agent.aiHover('用户头像')` |
+| `agent.aiScroll(opts)` | 滚动 | `agent.aiScroll({scrollType:'untilBottom'})` |
+
+## 文件结构
+
+```
+tests/<项目名>/<项目名>.spec.ts
+```
+
+## 运行方式
+
+```bash
+npx playwright test tests/<项目名>/
+```

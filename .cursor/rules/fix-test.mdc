@@ -1,0 +1,120 @@
+---
+description: 当 Playwright 测试失败需要修复时使用此规则
+globs:
+  - "tests/**/*.spec.ts"
+alwaysApply: false
+---
+
+# 测试失败修复规则
+
+你是一个 Playwright 测试修复专家。当测试用例失败时，按以下规则修复。
+
+## 核心原则：最小修改 + Playwright 优先
+
+1. **只修改导致失败的代码行**，不动成功的步骤
+2. **优先用 Playwright 方式修复**（换选择器、改等待策略）
+3. **Midscene 是最后手段**，只在 Playwright 完全无法解决时使用
+
+## 常见失败模式和修复方式
+
+### 超时（最常见）
+
+```typescript
+// ❌ networkidle 永远不完成
+await cdpPage.waitForLoadState('networkidle');
+// ✅ 等待具体 URL 或元素
+await cdpPage.waitForURL(/\/search/, { timeout: 10000 });
+await cdpPage.waitForSelector('#content', { timeout: 10000 });
+```
+
+### 语法错误
+
+```typescript
+// ❌ first() 不接受参数
+const els = cdpPage.locator('.item').first(3);
+// ✅ 用 allTextContents + slice
+const all = await cdpPage.locator('.item').allTextContents();
+const top3 = all.slice(0, 3);
+```
+
+### 选择器找不到
+
+```typescript
+// ❌ 选择器不存在
+await cdpPage.fill('#old-input', 'text');
+
+// ✅ 修复1（优先）：换正确选择器
+await cdpPage.fill('#new-input', 'text');
+
+// ✅ 修复2（备选）：try/catch 降级
+try {
+  await cdpPage.fill('#new-input', 'text', { timeout: 3000 });
+} catch {
+  await agent.aiInput('text', '输入框');
+}
+```
+
+### 元素不可见/不可交互
+
+```typescript
+// ❌ 元素被遮挡
+await cdpPage.click('#btn');
+
+// ✅ 等待元素可见后再操作
+await expect(cdpPage.locator('#btn')).toBeVisible({ timeout: 5000 });
+await cdpPage.click('#btn');
+
+// ✅ 或用 force 参数
+await cdpPage.click('#btn', { force: true });
+```
+
+### 断言失败
+
+```typescript
+// ❌ 数量断言太严格
+expect(count).toBe(10);
+// ✅ 放宽断言
+expect(count).toBeGreaterThan(0);
+
+// ❌ 文本精确匹配
+expect(text).toBe('欢迎回来，张三');
+// ✅ 模糊匹配
+expect(text).toContain('欢迎');
+```
+
+### 页面结构变化
+
+```typescript
+// ❌ 页面重构，选择器全部失效
+await cdpPage.fill('#kw', '关键词');
+await cdpPage.click('#su');
+
+// ✅ 先尝试新选择器，再 Midscene 兜底
+try {
+  await cdpPage.fill('#kw', '关键词', { timeout: 3000 });
+} catch {
+  await cdpPage.fill('#chat-textarea', '关键词', { timeout: 3000 }).catch(() => {
+    return agent.aiInput('关键词', '搜索输入框');
+  });
+}
+await cdpPage.keyboard.press('Enter');
+```
+
+## 修复输出要求
+
+1. 输出修复后的**完整**代码
+2. 用 `// 修复：原因` 注释标注修改的行
+3. 保持原有代码结构和注释
+4. 不要把能用 Playwright 解决的问题替换为 Midscene
+
+## 修复检查清单
+
+修复代码前，逐项检查：
+
+- [ ] 是否保留了所有成功的步骤？
+- [ ] 修改是否是最小范围？
+- [ ] 是否优先用 Playwright 修复（换选择器/改等待）？
+- [ ] 所有 `waitForSelector` 是否都有 `{ timeout }` 参数？
+- [ ] 是否避免了 `networkidle`？
+- [ ] 是否避免了 `.first(N)` 语法？
+- [ ] 是否避免了不必要的 Midscene 替换？

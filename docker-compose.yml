@@ -1,0 +1,55 @@
+services:
+  chrome-cdp:
+    image: chrome-cdp
+    container_name: chrome-cdp
+    ports:
+      - "6901:6901"   # KasmVNC 的 Web 访问端口 (HTTP，已禁用 HTTPS)
+      - "${CDP_PORT:-9226}:9222"   # CDP 控制端口，通过 .env 配置外部映射端口
+    environment:
+      - VNC_RESOLUTION=${KASM_RESOLUTION:-1280x768}
+      - KASM_MAX_FRAME_RATE=${KASM_MAX_FRAME_RATE:-8}    # VNC 最大帧率
+      - KASM_JPEG_QUALITY=${KASM_JPEG_QUALITY:-7}          # JPEG 压缩质量 0-9
+      - KASM_MAX_QUALITY=${KASM_MAX_QUALITY:-8}            # 最大编码质量 0-9
+    volumes:
+      - ./chrome-data:/home/kasm-user/chrome-data  # 将 Chrome 用户数据（Cookie、LocalStorage等）外置挂载
+    shm_size: "1gb"       # 关键：分配足够的共享内存，防止 Chrome 崩溃
+    security_opt:
+      - seccomp:unconfined # 解决新版 Chrome 在旧版 Docker 上的 syscall 权限问题
+    restart: unless-stopped
+
+  # ==================== Browserless 无头 Chrome 服务 ====================
+  # 适合 CI/CD、并发测试、无界面自动化
+  # 使用时将 .env 中 CDP_ENDPOINT 改为 ws://localhost:${BROWSERLESS_PORT:-3000}
+  # 管理界面: http://localhost:${BROWSERLESS_PORT:-3000}/
+  # ====================================================================
+  browserless:
+    image: ghcr.io/browserless/chromium:latest
+    container_name: browserless
+    ports:
+      - "${BROWSERLESS_PORT:-3000}:3000"
+    environment:
+      # --- 认证 ---
+      - TOKEN=123              # API Token，为空则不需要认证
+      # --- 并发与队列 ---
+      - CONCURRENT=${BROWSERLESS_CONCURRENT:-5}   # 最大并发浏览器会话数
+      - QUEUED=${BROWSERLESS_QUEUED:-10}           # 最大排队请求数，超出返回 429
+      # --- 超时 ---
+      - TIMEOUT=${BROWSERLESS_TIMEOUT:-120000}     # 单个会话最大时长(ms), -1 禁用
+      # --- 屏幕 ---
+      - SCREEN_WIDTH=${VIEWPORT_WIDTH:-1280}
+      - SCREEN_HEIGHT=${VIEWPORT_HEIGHT:-768}
+      - SCREEN_DEPTH=24
+      # --- 功能开关 ---
+      - ENABLE_DEBUGGER=true                       # 启用 Live Debugger（在管理界面中实时调试）
+      - ENABLE_CORS=true                           # 启用 CORS（跨域请求支持）
+      - HEALTH=true                                # 启用健康检查端点 /health
+      # --- 数据持久化 ---
+      - DATA_DIR=/data                             # 用户数据目录（Cookie/Cache/LocalStorage）
+      # --- 日志 ---
+      - LOG_LEVEL=${BROWSERLESS_LOG_LEVEL:-info}   # trace|debug|info|warn|error|fatal|silent
+    volumes:
+      - ./browserless:/data                     # 持久化浏览器用户数据
+    shm_size: "1gb"
+    security_opt:
+      - seccomp:unconfined
+    restart: unless-stopped

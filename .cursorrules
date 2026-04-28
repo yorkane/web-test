@@ -1,0 +1,32 @@
+# Mid-Playwright 项目全局规则
+
+本项目是 Playwright + Midscene.js 自动化测试框架，通过 CDP 远程连接 Chrome 浏览器。
+
+## 核心约束
+
+1. **导入**：`import { cdpTest as test, expect } from '../../src/lib/fixture.js'`
+2. **参数**：`async ({ cdpPage, agent }) => { ... }`
+3. **Playwright 优先**：90%+ 操作用 Playwright 原生 API
+4. **Midscene 仅语义兜底**：aiAssert/aiWaitFor/aiQuery
+5. **禁止 networkidle**：用 `waitForURL()` / `waitForSelector()`
+6. **禁止 `.first(N)`**：用 `allTextContents().slice(0, N)`
+7. **ESModule**：导入路径必须带 `.js` 后缀
+8. **变量名**：用 `cdpPage` 不是 `page`
+9. **超时保护**：所有 `waitForSelector` 必须带 `{ timeout }`
+10. **文件结构**：`tests/<项目名>/<项目名>.spec.ts`
+
+## 快速参考
+
+- 操作：`cdpPage.fill()` / `cdpPage.click()` / `cdpPage.keyboard.press()`
+- 等待：`cdpPage.waitForURL(/pattern/)` / `cdpPage.waitForSelector('#el')`
+- 断言：`expect(cdpPage.locator('.el')).toBeVisible()` / `expect(count).toBeGreaterThan(0)`
+- 提取：`cdpPage.locator('.el').allTextContents()` / `cdpPage.locator('.el').count()`
+- AI 断言：`agent.aiAssert('语义描述')`
+- AI 提取：`agent.aiQuery<T>('类型描述')`
+
+## 详细规则
+
+参见 `.cursor/rules/` 目录下的 `.mdc` 文件：
+- `generate-test.mdc` — 测试代码生成
+- `analyze-page.mdc` — 页面结构分析
+- `fix-test.mdc` — 测试失败修复

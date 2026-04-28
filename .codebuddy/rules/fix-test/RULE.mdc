@@ -1,0 +1,78 @@
+---
+description: 当 Playwright 测试失败需要修复时使用此规则
+alwaysApply: false
+enabled: true
+---
+
+# 测试失败修复规则
+
+当用户反馈测试失败、报错、超时时，遵循此规则修复。
+
+## 核心原则：最小修改 + Playwright 优先
+
+1. **只修改导致失败的代码行**，不改动成功的步骤
+2. **优先用 Playwright 方式修复**（换选择器、改等待策略）
+3. **Midscene 是最后手段**，只在 Playwright 完全无法解决时使用
+
+## 常见修复模式
+
+### 超时（最高频）
+
+```typescript
+// ❌ networkidle 永远不完成
+await cdpPage.waitForLoadState('networkidle');
+// ✅ 等待具体 URL 或元素
+await cdpPage.waitForURL(/\/search/, { timeout: 10000 });
+await cdpPage.waitForSelector('#content', { timeout: 10000 });
+```
+
+### 语法错误
+
+```typescript
+// ❌ first() 不接受参数
+const els = cdpPage.locator('.item').first(3);
+// ✅ 用 allTextContents + slice
+const all = await cdpPage.locator('.item').allTextContents();
+const top3 = all.slice(0, 3);
+```
+
+### 选择器找不到
+
+```typescript
+// ✅ 修复1（优先）：换正确选择器
+await cdpPage.fill('#new-input', 'text');
+
+// ✅ 修复2（备选）：try/catch 降级
+try {
+  await cdpPage.fill('#new-input', 'text', { timeout: 3000 });
+} catch {
+  await agent.aiInput('text', '输入框');
+}
+```
+
+### 元素不可见
+
+```typescript
+// ✅ 等待可见后操作
+await expect(cdpPage.locator('#btn')).toBeVisible({ timeout: 5000 });
+await cdpPage.click('#btn');
+```
+
+### 断言过严
+
+```typescript
+// ❌ 太严格
+expect(count).toBe(10);
+// ✅ 放宽
+expect(count).toBeGreaterThan(0);
+```
+
+## 修复检查清单
+
+- 是否保留了所有成功步骤？
+- 修改范围是否最小？
+- 是否优先用 Playwright 修复？
+- 所有 `waitForSelector` 是否都有 `{ timeout }` ？
+- 是否避免了 `networkidle`？
+- 是否避免了 `.first(N)` 语法？
+- 修改的行是否标注了 `// 修复：原因` 注释？
